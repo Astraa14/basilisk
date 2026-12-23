@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -48,13 +49,15 @@ class TestCLIStartup:
     def test_help_exits_cleanly(self):
         result = runner.invoke(app, ["--help"])
         assert result.exit_code == 0
-        assert "basilisk" in result.output.lower() or "scan" in result.output.lower()
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+        assert "basilisk" in plain.lower() or "scan" in plain.lower()
 
     def test_scan_help_exits_cleanly(self):
         result = runner.invoke(app, ["scan", "--help"])
         assert result.exit_code == 0
-        assert "--no-llm" in result.output
-        assert "--output" in result.output
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+        assert "--no-llm" in plain
+        assert "--output" in plain
 
     def test_login_help_exits_cleanly(self):
         result = runner.invoke(app, ["login", "--help"])

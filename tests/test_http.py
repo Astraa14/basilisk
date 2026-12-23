@@ -2,6 +2,9 @@
 
 import json
 import time
+from unittest.mock import patch
+
+import requests
 
 from basilisk.http import RequestEngine
 from tests import LocalServer
@@ -21,7 +24,12 @@ class TestRequestEngine:
     def test_delay_param(self):
         engine = RequestEngine(timeout=1, delay=0.1)
         start = time.time()
-        engine.send("GET", "http://invalid.local/test")
+        with patch.object(
+            engine.session,
+            "request",
+            side_effect=requests.ConnectionError("mock connection refused"),
+        ):
+            engine.send("GET", "http://example.invalid/test")
         elapsed = time.time() - start
         assert elapsed >= 0.09
 
@@ -64,16 +72,28 @@ class TestBackoffRetries:
     def test_exponential_backoff_sleeps(self):
         engine = RequestEngine(timeout=1, max_retries=3, backoff_factor=0.05)
         start = time.time()
-        engine.send("GET", "http://invalid.local/test")
+        with patch.object(
+            engine.session,
+            "request",
+            side_effect=requests.ConnectionError("mock connection refused"),
+        ) as mock_req:
+            engine.send("GET", "http://example.invalid/test")
         elapsed = time.time() - start
+        assert mock_req.call_count == 3
         # backoff: 0.05 + up to jitter, 0.1 + jitter -> minimum ~0.15 + jitter
         assert elapsed >= 0.1
 
     def test_single_retry_no_sleep(self):
         engine = RequestEngine(timeout=1, max_retries=1)
         start = time.time()
-        engine.send("GET", "http://invalid.local/test")
-        assert time.time() - start < 3
+        with patch.object(
+            engine.session,
+            "request",
+            side_effect=requests.ConnectionError("mock connection refused"),
+        ) as mock_req:
+            engine.send("GET", "http://example.invalid/test")
+        assert mock_req.call_count == 1
+        assert time.time() - start < 1
 
 
 class TestCookiePersistence:
