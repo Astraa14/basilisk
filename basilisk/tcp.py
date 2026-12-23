@@ -115,16 +115,22 @@ class TcpTracker:
     def reset(self, conn_id: int) -> None:
         self._update(conn_id, state=ConnectionState.RESET, closed_at=time.monotonic())
 
-    def refused(self, host: str, port: int) -> int:
+    def refused(self, host: str, port: int, conn_id: int | None = None) -> int:
+        now = time.monotonic()
         with self._lock:
+            if conn_id is not None and conn_id in self._conns:
+                conn = self._conns[conn_id]
+                conn.state = ConnectionState.REFUSED
+                conn.closed_at = now
+                return conn_id
             conn_id = self._new_id()
             self._conns[conn_id] = TrackedConnection(
                 conn_id=conn_id,
                 host=host,
                 port=port,
                 state=ConnectionState.REFUSED,
-                opened_at=time.monotonic(),
-                closed_at=time.monotonic(),
+                opened_at=now,
+                closed_at=now,
             )
             return conn_id
 
@@ -266,7 +272,7 @@ class TcpProber:
                 sock.close()
                 self.tracker.close(conn_id, clean=True)
             except ConnectionRefusedError:
-                self.tracker.refused(host, port)
+                self.tracker.refused(host, port, conn_id=conn_id)
             except TimeoutError:
                 self.tracker.timeout(conn_id)
             except OSError as exc:
